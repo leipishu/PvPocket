@@ -1,0 +1,92 @@
+// 1.20.1 Fabric cell. Compiles legacy/1.20.1/src directly; there is no generated tree.
+plugins {
+    alias(libs.plugins.fabricLoom)
+}
+
+// Loader-independent half: archive name, Java 17, encoding, licence, dev clients, statsCheck.
+apply from: rootProject.file('gradle/legacy-cells.gradle')
+
+repositories {
+    maven {
+        name = 'Fabric'
+        url = 'https://maven.fabricmc.net/'
+    }
+}
+
+// splitEnvironmentSourceSets() must run before the sourceSets block: it creates the `client`
+// source set, so declaring it earlier fails with "SourceSet with that name already exists".
+loom {
+    splitEnvironmentSourceSets()
+
+    mods {
+        "pvpocket" {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+// Four srcDir entries per half, all pointing into the 1.20.1 tree. This is the whole difference
+// from the modern cells: no pvpocketSrc() indirection, because nothing is generated.
+sourceSets {
+    main {
+        java.srcDir pvpocketSrc('main/java')
+        resources.srcDir pvpocketSrc('main/resources')
+        java.srcDir pvpocketSrc('fabric/java')
+        resources.srcDir pvpocketSrc('fabric/resources')
+    }
+    client {
+        java.srcDir pvpocketSrc('client/java')
+        resources.srcDir pvpocketSrc('client/resources')
+        java.srcDir pvpocketSrc('client-fabric/java')
+        resources.srcDir pvpocketSrc('client-fabric/resources')
+    }
+}
+
+// Loom pre-registers the `client` and `server` runs, so creating one with those names fails.
+def configureRun = { String name, Closure action ->
+    def run = loom.runs.findByName(name)
+    if (run == null) {
+        run = loom.runs.create(name)
+    }
+    action.call(run)
+}
+
+configureRun('server') { run ->
+    run.server()
+    run.configName = 'Minecraft Server (shared room)'
+    run.runDir(pvpocketRunDirRelative('server'))
+}
+
+pvpocketDevClients.each { spec ->
+    configureRun(spec.name) { run ->
+        run.client()
+        run.configName = "Minecraft Client (${spec.user})"
+        run.runDir(pvpocketRunDirRelative(spec.dir))
+        run.programArgs(pvpocketClientArgs(spec.user) as String[])
+        if (pvpocketQuickJoin != 'off' && !pvpocketQuickJoin.isEmpty()) {
+            run.programArgs(['--quickPlayMultiplayer', pvpocketQuickJoin] as String[])
+        }
+        pvpocketClientJvmArgs().each { run.vmArg(it) }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    // Official Mojang mappings, same as the other cells: one source style across the repository.
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+}
+
+processResources {
+    inputs.property "version", project.version
+
+    filesMatching("fabric.mod.json") {
+        expand "version": inputs.properties.version
+    }
+}
+
+jar {
+    inputs.property "archivesName", project.base.archivesName
+}

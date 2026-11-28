@@ -6,7 +6,9 @@ set -uo pipefail
 # to pick the cell. No server needed: the client stays on the title screen (-PquickJoin=off).
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CELL="${CELL:-1.21.1-fabric}"
-LOGS="$ROOT/versions/$CELL/build/devlogs"
+. "$ROOT/scripts/lib/cell.sh"
+GRADLE_ROOT="$(pvpocket_gradle_root "$CELL")"
+LOGS="$GRADLE_ROOT/versions/$CELL/build/devlogs"
 OUT="$LOGS/ui-audit.out"
 VERBOSE="${1:-}"
 
@@ -24,8 +26,11 @@ if command -v timeout >/dev/null 2>&1; then
 fi
 
 echo "[audit] 启动客户端（$CELL），遍历全部界面..."
+# env rather than the helper: timeout execs a binary and cannot run a shell function.
 # shellcheck disable=SC2086
-$LIMIT ./gradlew ":$CELL:runClient" -PuiAudit -PquickJoin=off --console=plain > "$OUT" 2>&1
+$LIMIT env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY \
+    "$GRADLE_ROOT/gradlew" -p "$GRADLE_ROOT" ":$CELL:runClient" -PuiAudit -PquickJoin=off \
+    --console=plain > "$OUT" 2>&1
 STATUS=$?
 
 # One finding per line: <screen> <canvas> <kind>: <box> x <box> (<area>px2)

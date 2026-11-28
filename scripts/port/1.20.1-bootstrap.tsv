@@ -1,0 +1,27 @@
+# One-shot bootstrap renames for legacy/1.20.1/src: 1.21.1 names -> 1.20.1 names.
+#
+# This table is NOT used by any build. scripts/port/seed-legacy-1.20.1.py reads it once, when the
+# legacy tree is first laid down; after that the tree is ordinary source and this file only records
+# what the seed did. Editing it later changes nothing.
+#
+# Whole-word replacement, so only put a pair here when the old name cannot mean anything else.
+# Patterns must begin and end with a word character: `"minecraft": "~1.21.1` would not match,
+# because a quote before the first word character is not a word boundary.
+#
+# Deliberately absent: changeGameMode -> setGameMode. The mod owns a method with that name
+# (Sandbox.changeGameMode), and the only 1.20.1 difference is a mixin target, not a call site.
+
+# 1.20.5 added the static factories; 1.20.1 only has the constructor.
+ResourceLocation.fromNamespaceAndPath	new ResourceLocation
+
+# 1.20.5 renamed the per-item stack size query.
+getDefaultMaxStackSize	getMaxStackSize
+
+# 1.21 renamed the attribute operations.
+Operation.ADD_VALUE	Operation.ADDITION
+
+# Metadata version ranges. //? cannot reach JSON, and these three lines are what makes the loader
+# accept the jar at all.
+minecraft": "~1.21.1	minecraft": "~1.20.1
+java": ">=21	java": ">=17
+fabricloader": ">=0.16.9	fabricloader": ">=0.16.10

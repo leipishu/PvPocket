@@ -1,0 +1,41 @@
+// Separate Gradle root for 1.20.1. ForgeGradle 6 pins Gradle 8.x, while the modern root needs
+// Gradle 9 for Loom 1.19, and one build has one Gradle version. Source is NOT shared with the
+// modern root: legacy/1.20.1/src is a complete 1.20.1 tree that is edited in place.
+
+pluginManagement {
+    repositories {
+        maven {
+            name = 'Fabric'
+            url = 'https://maven.fabricmc.net/'
+        }
+        maven {
+            name = 'Forge'
+            url = 'https://maven.minecraftforge.net/'
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+// The 1.20.1 version numbers live with the other versions, in the modern root's catalog directory,
+// so there is still exactly one file that says which Forge build this project targets.
+dependencyResolutionManagement {
+    versionCatalogs {
+        create('v1_20_1') {
+            from(files('../../gradle/catalogs/1.20.1.toml'))
+        }
+    }
+}
+
+rootProject.name = 'pvpocket-1.20.1'
+
+// Same cell convention as the modern root: one subproject per version x loader, flattened path.
+def cells = [
+        '1.20.1-fabric',
+        '1.20.1-forge',
+]
+
+cells.each { cell ->
+    include ":$cell"
+    project(":$cell").projectDir = file("versions/$cell")
+}

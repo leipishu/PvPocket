@@ -1,0 +1,28 @@
+modLoader = "javafml"
+loaderVersion = "[47,)"
+license = "LGPL-3.0-only"
+
+[[mods]]
+modId = "pvpocket"
+version = "${file.jarVersion}"
+displayName = "PvPocket"
+description = '''
+Isolated duel sessions for SMP servers: custom loadouts, best-of-N rounds, per-round Legacy 1.8 combat, and a full restore of survival state afterwards.
+'''
+logoFile = "assets/pvpocket/icon.png"
+authors = "leipishu"
+
+# 1.20.1 reads `mandatory`, not the `type = "required"` that NeoForge introduced later.
+[[dependencies.pvpocket]]
+modId = "forge"
+mandatory = true
+versionRange = "[47,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.pvpocket]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[1.20.1,1.21)"
+ordering = "NONE"
+side = "BOTH"

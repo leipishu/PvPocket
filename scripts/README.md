@@ -12,8 +12,10 @@
 | 一条命令起服务端 + 两个客户端，自动进服 | `scripts/dev-duel.sh` |
 | 同上，但换一格（1.21.11 / Fabric） | `CELL=1.21.11-fabric scripts/dev-duel.sh` |
 | 同上，Windows 双击或 cmd | `scripts\dev.cmd 1.21.11-fabric` |
+| 同上，但跑 1.20.1（独立 Gradle 根） | `CELL=1.20.1-forge scripts/dev-duel.sh` |
 | 服务端自己开，只拉客户端 | `scripts/dev-clients.sh`（`PVP_CLIENTS=3` 加观战） |
 | 改完代码做全套静态 + 逻辑自检 | `scripts/check-logic.sh` |
+| 同上，但查 1.20.1 那两格 | `FABRIC_CELL=1.20.1-fabric FORGE_CELL=1.20.1-forge scripts/check-logic.sh` |
 | 只查注释规范 | `python scripts/check-comments.py` |
 | 只查语言键 | `python scripts/check-lang.py` |
 | 查配装清单在哪些格子成立 | `python scripts/check-content.py --all` |
