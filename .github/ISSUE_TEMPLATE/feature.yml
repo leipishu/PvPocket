@@ -1,0 +1,47 @@
+name: 功能建议
+description: 想加的东西，或者现有行为想改
+type: Feature
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先写清问题，再写方案。方案可以没有，问题必须具体 —— 否则没法判断改动值不值。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 现在是什么样，为什么不合适
+      description: 具体到一次操作或一个场景。不要写"不够好用"这种没法验证的描述。
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 你想到的做法
+      description: 有就写，没有可以留空。
+    validations:
+      required: false
+  - type: dropdown
+    id: scope
+    attributes:
+      label: 影响范围
+      options:
+        - 全部格子
+        - 只影响某个版本
+        - 只影响某个加载器
+        - 只影响文档或脚本
+        - 不确定
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: 是否需要改动两端协议
+      description: |
+        两端协议是本项目自己定义的 payload，服务端与客户端必须同版本。改动 wire format 意味着
+        旧客户端连不上新服务端，成本比改界面高一个数量级 —— 所以这一项要单独确认。
+      options:
+        - 不需要，纯服务端或纯客户端
+        - 需要，要加或改 payload
+        - 不确定
+    validations:
+      required: true
