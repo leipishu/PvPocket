@@ -13,11 +13,19 @@ case "$(uname -s)" in
     *) CP_SEP=':' ;;
 esac
 
-# Rule logic needs one cell; mixin targets are checked on both, since NeoForge patches vanilla
-# call sites. The checks read the generated tree, where a //? marker has already been resolved.
+# On MSYS a shell variable holds /d/..., but the JVM reads a ;-separated list as one string and
+# resolves none of the POSIX entries. Paths built here go through cygpath before joining.
+to_win() {
+    if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi
+}
+
+# Rule logic needs one cell; mixin targets are checked on both, since the second loader patches
+# vanilla call sites. It is NeoForge except on 1.20.1, which names it FORGE_CELL.
 FABRIC_CELL="${FABRIC_CELL:-1.21.1-fabric}"
-NEOFORGE_CELL="${NEOFORGE_CELL:-1.21.1-neoforge}"
-FABRIC_BUILD="versions/$FABRIC_CELL/build"
+SECOND_CELL="${FORGE_CELL:-${NEOFORGE_CELL:-1.21.1-neoforge}}"
+. "$ROOT/scripts/lib/cell.sh"
+FABRIC_ROOT="$(pvpocket_gradle_root "$FABRIC_CELL")"
+FABRIC_BUILD="$FABRIC_ROOT/versions/$FABRIC_CELL/build"
 
 # The probes compile against the cell's class files, and no javac reads a class file newer than
 # itself, so use the newest JDK: 1.21.1 cells emit level 21, 26.1 cells emit level 25.
@@ -40,15 +48,17 @@ JDK="$(find_jdk)" || { echo "[logic] 找不到 JDK 21 或更新（设 JAVA_HOME 
 
 if [ ! -f "$FABRIC_BUILD/classes/java/main/com/leipishu/pvpocket/rules/RuleDefinition.class" ]; then
     echo "[logic] 先编译主源码…"
-    ./gradlew ":$FABRIC_CELL:compileJava" -q || exit 2
+    "$FABRIC_ROOT/gradlew" -p "$FABRIC_ROOT" ":$FABRIC_CELL:compileJava" -q || exit 2
 fi
 
 # The classpath is written by the per-cell writeCompileClasspath task, so both loaders share one
 # code path instead of reading a Loom cache file.
 classpath_file() {
     local cell="$1"
-    local out="versions/$cell/build/compile-classpath.txt"
-    ./gradlew ":$cell:writeCompileClasspath" -q >/dev/null 2>&1
+    local root out
+    root="$(pvpocket_gradle_root "$cell")"
+    out="$root/versions/$cell/build/compile-classpath.txt"
+    "$root/gradlew" -p "$root" ":$cell:writeCompileClasspath" -q >/dev/null 2>&1
     if [ ! -f "$out" ]; then
         echo "[logic] 拿不到 $cell 的编译类路径（先跑一次 ./gradlew :$cell:compileJava）" >&2
         return 1
@@ -63,14 +73,14 @@ FABRIC_CP="$(tr -d '\r\n' < "$FABRIC_CP_FILE")"
 MC_CLIENT="$(tr "$CP_SEP" '\n' < "$FABRIC_CP_FILE" | grep -iE 'minecraft-clientOnly-.*\.jar$' \
     | grep -v sources | head -1)"
 
-GEN="versions/$FABRIC_CELL/gen-src"
-NEOFORGE_GEN="versions/$NEOFORGE_CELL/gen-src"
+GEN="$(pvpocket_source_base "$FABRIC_CELL")"
+SECOND_GEN="$(pvpocket_source_base "$SECOND_CELL")"
 OUT="$FABRIC_BUILD/logic-check"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
 # The compile step needs MC as well: ItemKind signatures mention net.minecraft.item.Item.
-CP="$FABRIC_BUILD/classes/java/main${CP_SEP}$OUT${CP_SEP}$FABRIC_CP"
+CP="$(to_win "$FABRIC_BUILD/classes/java/main")${CP_SEP}$(to_win "$OUT")${CP_SEP}$FABRIC_CP"
 SOURCES=$(ls "$ROOT"/scripts/checks/*Check.java 2>/dev/null)
 if [ -z "$SOURCES" ]; then
     echo "[logic] scripts/checks/ 下没有 *Check.java" >&2
@@ -97,18 +107,20 @@ for source in $SOURCES; do
         --src "$GEN/fabric/java" --src "$GEN/client-fabric/java" || FAILED=1
 done
 
-# NeoForge mixin targets: the same @At target does not have to hold on both loaders. A missing
-# NeoForge build is skipped rather than failed, so a Fabric-only machine stays green.
-if NEOFORGE_CP_FILE="$(classpath_file "$NEOFORGE_CELL")"; then
-    NEOFORGE_CP="$(tr -d '\r\n' < "$NEOFORGE_CP_FILE")"
-    echo "[logic] NeoForge 的 mixin 目标（$NEOFORGE_CELL）"
+# The second loader's mixin targets: the same @At target does not have to hold on both loaders. A
+# missing build is skipped rather than failed, so a single-loader machine stays green.
+SECOND_LOADER="$(pvpocket_loader "$SECOND_CELL")"
+SECOND_CLIENT_LOADER="$(pvpocket_client_loader "$SECOND_CELL")"
+if SECOND_CP_FILE="$(classpath_file "$SECOND_CELL")"; then
+    SECOND_CP="$(tr -d '\r\n' < "$SECOND_CP_FILE")"
+    echo "[logic] $SECOND_LOADER 的 mixin 目标（$SECOND_CELL）"
     "$JDK/java" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 \
-        -classpath "$OUT${CP_SEP}$NEOFORGE_CP" MixinTargetCheck \
-        --src "$NEOFORGE_GEN/main/java" --src "$NEOFORGE_GEN/client/java" \
-        --src "$NEOFORGE_GEN/neoforge/java" \
-        --src "$NEOFORGE_GEN/client-neoforge/java" || FAILED=1
+        -classpath "$(to_win "$OUT")${CP_SEP}$SECOND_CP" MixinTargetCheck \
+        --src "$SECOND_GEN/main/java" --src "$SECOND_GEN/client/java" \
+        --src "$SECOND_GEN/$SECOND_LOADER/java" \
+        --src "$SECOND_GEN/$SECOND_CLIENT_LOADER/java" || FAILED=1
 else
-    echo "[logic] 跳过 NeoForge 的 mixin 核对（先跑一次 ./gradlew :$NEOFORGE_CELL:compileJava）"
+    echo "[logic] 跳过 $SECOND_LOADER 的 mixin 核对（先编译 $SECOND_CELL）"
 fi
 
 # Comment conventions. Pure text, no JDK needed, so it also runs on a machine that cannot build.

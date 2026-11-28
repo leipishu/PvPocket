@@ -12,9 +12,22 @@ import com.leipishu.pvpocket.rules.RuleGroup;
  */
 public final class RuleLogicCheck {
 
+    /**
+     * Initialises the game's registries.
+     *
+     * <p>The rule catalogue reads {@code ArenaManager}, whose static block creates registry keys,
+     * and a registry cannot be created before the game has bootstrapped. Without this the check
+     * dies on {@code Not bootstrapped} instead of testing anything.
+     */
+    private static void bootstrap() {
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+    }
+
     private static int failures;
 
     public static void main(String[] args) {
+        bootstrap();
         // Choice counts that occur in the catalogue: 2 to 6, including the 6 maps of e.template.
         for (int count = 2; count <= 6; count++) {
             RuleDefinition def = RuleDefinition.enumOf("t.enum" + count, RuleGroup.A, 0,
