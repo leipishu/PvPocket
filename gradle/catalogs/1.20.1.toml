@@ -1,0 +1,8 @@
+# Minecraft 1.20.1 catalog, registered as v1_20_1 by legacy/1.20.1/settings.gradle. Key names
+# follow the other catalogs; `forge` replaces `neoforge`, which starts at 1.20.2.
+
+[versions]
+minecraft = "1.20.1"
+# Both loader artifacts carry the MC version inside their own version string.
+fabricApi = "0.92.12+1.20.1"
+forge = "1.20.1-47.4.29"

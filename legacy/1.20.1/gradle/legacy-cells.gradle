@@ -1,0 +1,192 @@
+// Shared half of legacy/1.20.1/versions/<cell>/build.gradle: everything that does not depend on
+// the loader. The modern root has an equivalent file; the two are separate because this root
+// resolves every path against the repository root by hand (source, runs, dist, licence all live
+// outside legacy/1.20.1), while the modern one resolves them against its own rootProject.
+//
+// The dev-client table below MUST stay identical to the modern root's, or scripts/dev-*.sh looks
+// for Dev1..Dev4 on one loader and finds another name on the other. scripts/check-run-configs.py
+// verifies that.
+
+def repoRoot = rootProject.file('../..')
+
+ext.pvpocketRepoRoot = repoRoot
+
+// Version numbers come from the catalogs, never from this file: v1_20_1 is
+// gradle/catalogs/1.20.1.toml at the repository root, libs is this root's own
+// gradle/libs.versions.toml. findVersion is used because the generated accessors exist only on libs.
+def pickVersion = { String catalogName, String alias ->
+    project.versionCatalogs.named(catalogName)
+            .findVersion(alias)
+            .orElseThrow {
+                new GradleException("no version '$alias' in catalog '$catalogName'")
+            }
+            .requiredVersion
+}
+
+ext.minecraft_version = pickVersion('v1_20_1', 'minecraft')
+ext.fabric_version = pickVersion('v1_20_1', 'fabricApi')
+ext.forge_version = pickVersion('v1_20_1', 'forge')
+ext.loader_version = pickVersion('libs', 'fabricLoader')
+
+// 1.20.1 runs on Java 17 and nothing newer is needed: the whole point of this root is to stay
+// inside what ForgeGradle 6 and the 1.20.1 runtime accept.
+def javaLevel = 17
+
+group = project.maven_group
+version = project.mod_version
+
+// Archive name is derived from the cell name: 1.20.1-forge -> pvpocket-forge-1.20.1.
+def cellParts = project.name.split('-')
+base {
+    archivesName = "pvpocket-${cellParts[1]}-${cellParts[0]}"
+}
+
+// Source roots: the complete 1.20.1 tree at legacy/1.20.1/src, never a generated copy.
+ext.pvpocketSrc = { String relative ->
+    new File(rootProject.projectDir, "src/${relative}")
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(javaLevel)
+    }
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = javaLevel
+    // javac stops at 100 errors by default, which hides the size of a port.
+    options.compilerArgs += ['-Xmaxerrs', '10000']
+}
+
+// The licence files go into the jar root: LGPL-3.0 section 4 requires shipping a copy with the
+// object code. They live at the repository root, outside this build.
+def legalFiles = ['LICENSE', 'LICENSE-GPL-3.0.txt', 'THIRD-PARTY-NOTICES.md']
+legalFiles.each { name ->
+    def file = new File(repoRoot, name)
+    if (!file.isFile()) {
+        throw new GradleException("missing ${file} — the jar has to ship a copy of the licence")
+    }
+}
+tasks.named('processResources') {
+    from(legalFiles.collect { new File(repoRoot, it) })
+}
+
+// One output directory for the whole repository, shared with the ten modern cells.
+def collectDist = tasks.register('collectDist', Sync) {
+    group = 'build'
+    description = "Copies the redistributable jars into dist/${project.name}/."
+    into new File(repoRoot, "dist/${project.name}")
+    from(layout.buildDirectory.dir('libs')) {
+        include '*.jar'
+    }
+}
+tasks.named('assemble') { finalizedBy collectDist }
+tasks.matching { it.name == 'clean' }.configureEach {
+    delete new File(repoRoot, "dist/${project.name}")
+}
+
+// Dev clients: one server plus four clients. Same names and window size as the modern root; the
+// run directories stay at the repository root so scripts/dev-*.sh finds them either way.
+ext.pvpocketDevClients = [
+        [name: 'client',  dir: 'client1', user: 'Dev1'],
+        [name: 'client2', dir: 'client2', user: 'Dev2'],
+        [name: 'client3', dir: 'client3', user: 'Dev3'],
+        [name: 'client4', dir: 'client4', user: 'Dev4'],
+]
+
+ext.pvpocketClientArgs = { String user ->
+    ['--username', user, '--width', '1280', '--height', '720']
+}
+
+ext.pvpocketQuickJoin = project.hasProperty('quickJoin')
+        ? project.property('quickJoin').toString()
+        : 'localhost:25565'
+ext.pvpocketClientHeap = project.hasProperty('clientHeap')
+        ? project.property('clientHeap').toString()
+        : '1G'
+
+// Run dirs are per cell (runs/<cell>/<run>) and live at the repository root: save formats differ
+// between versions, so a cell never shares one.
+ext.pvpocketRunDir = { String dir ->
+    new File(repoRoot, "runs/${project.name}/${dir}")
+}
+
+// Loom's runDir takes a String relative to projectDir and rejects a File or an absolute path;
+// ForgeGradle wants a File. Both are derived from pvpocketRunDir so the two loaders cannot drift.
+ext.pvpocketRunDirRelative = { String dir ->
+    project.projectDir.toPath()
+            .relativize(pvpocketRunDir(dir).toPath())
+            .toString()
+}
+
+// The dev server has no usable console stdin, so ops.json is the only way to make Dev1 an
+// operator: written before each runServer launch and merged, never replaced.
+def ensureOps = tasks.register('ensureDevOps', Exec) {
+    group = 'pvpocket'
+    description = "Makes Dev1 an operator in this cell's server run directory."
+    def pythonBin = System.getenv('PYTHON') ?: 'python'
+    commandLine pythonBin, new File(repoRoot, 'scripts/ensure-ops.py').absolutePath,
+            '--dir', pvpocketRunDir('server').absolutePath
+    outputs.upToDateWhen { false }
+}
+tasks.matching { it.name == 'runServer' }.configureEach { dependsOn ensureOps }
+
+// Debug switches, independent of the heap: the server run needs the mixin ones too, and it must
+// not inherit the client heap.
+ext.pvpocketDebugJvmArgs = {
+    def args = []
+    if (project.hasProperty('debugBlocking')) {
+        args << '-Dpvpocket.debug.blocking=true'
+    }
+    if (project.hasProperty('uiAudit')) {
+        args << '-Dpvpocket.audit=true' << '-Dpvpocket.audit.exit=true'
+    }
+    if (project.hasProperty('mixinDebug')) {
+        args << '-Dmixin.debug.export=true' << '-Dmixin.debug.verbose=true'
+    }
+    args
+}
+
+// Client JVM flags: the client heap plus the debug switches above.
+ext.pvpocketClientJvmArgs = {
+    ["-Xmx${pvpocketClientHeap}".toString()] + pvpocketDebugJvmArgs()
+}
+
+// Writes the compile classpath to build/compile-classpath.txt for scripts/check-logic.sh, which
+// compiles probes against the real classes and needs the exact compile-time classpath.
+tasks.register('writeCompileClasspath') {
+    group = 'verification'
+    description = 'Writes the compile classpath to build/compile-classpath.txt.'
+    def clientSourceSet = sourceSets.findByName('client')
+    def classpath = clientSourceSet == null
+            ? files(sourceSets.main.compileClasspath)
+            : files(sourceSets.main.compileClasspath, clientSourceSet.compileClasspath)
+    def output = layout.buildDirectory.file('compile-classpath.txt')
+    outputs.file(output)
+    doLast {
+        def file = output.get().asFile
+        file.parentFile.mkdirs()
+        file.text = classpath.files.join(File.pathSeparator)
+    }
+}
+
+// Self-check that needs no Minecraft runtime: ./gradlew :<cell>:payloadCheck
+tasks.register('payloadCheck', JavaExec) {
+    group = 'verification'
+    description = 'Round-trips every payload codec and reports mismatches.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.leipishu.pvpocket.network.PvCodecCheck'
+    // The report is the whole point; Gradle swallows a JavaExec's stdout otherwise.
+    standardOutput = System.out
+    errorOutput = System.err
+}
+
+// Self-check that needs no Minecraft runtime: ./gradlew :<cell>:statsCheck
+tasks.register('statsCheck', JavaExec) {
+    group = 'verification'
+    description = 'Runs the duel-stats self-check against a temporary directory.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.leipishu.pvpocket.stats.DuelStatsCheck'
+}

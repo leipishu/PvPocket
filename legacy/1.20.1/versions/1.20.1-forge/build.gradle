@@ -1,0 +1,86 @@
+// 1.20.1 Forge cell. Compiles legacy/1.20.1/src directly; there is no generated tree.
+//
+// ForgeGradle 6 owns the `minecraft` configuration and the run tasks, which is why this cell
+// cannot share a project with the Loom one, and why the whole root pins Gradle 8.
+plugins {
+    alias(libs.plugins.forgeGradle)
+}
+
+// Loader-independent half: archive name, Java 17, encoding, licence, dev clients, statsCheck.
+apply from: rootProject.file('gradle/legacy-cells.gradle')
+
+repositories {
+    maven {
+        name = 'Forge'
+        url = 'https://maven.minecraftforge.net/'
+    }
+    mavenCentral()
+}
+
+minecraft {
+    // 'official' is Mojang's own mapping set, the same names the other eleven cells compile against.
+    mappings channel: 'official', version: project.minecraft_version
+
+    runs {
+        server {
+            workingDirectory pvpocketRunDir('server')
+            arg '--nogui'
+            jvmArgs(pvpocketDebugJvmArgs() as List)
+            mods {
+                pvpocket {
+                    source sourceSets.main
+                }
+            }
+        }
+        // RunConfig.isClient() is "client == null ? name.equals('client') : client", so a run with
+        // any other name is a server unless it says otherwise. client(true) is what makes these
+        // launch a client; there is no no-argument client() form in ForgeGradle 6.
+        pvpocketDevClients.each { spec ->
+            create(spec.name) {
+                client true
+                workingDirectory pvpocketRunDir(spec.dir)
+                args(pvpocketClientArgs(spec.user) as List)
+                if (pvpocketQuickJoin != 'off' && !pvpocketQuickJoin.isEmpty()) {
+                    args '--quickPlayMultiplayer', pvpocketQuickJoin
+                }
+                jvmArgs(pvpocketClientJvmArgs() as List)
+                mods {
+                    pvpocket {
+                        source sourceSets.main
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Forge ships a single jar, so client classes go into main and are kept off the dedicated server
+// by never being loaded, not by source-set isolation. Same arrangement as the NeoForge cells.
+sourceSets {
+    main {
+        java.srcDir pvpocketSrc('main/java')
+        java.srcDir pvpocketSrc('client/java')
+        java.srcDir pvpocketSrc('forge/java')
+        java.srcDir pvpocketSrc('client-forge/java')
+        resources.srcDir pvpocketSrc('main/resources')
+        resources.srcDir pvpocketSrc('client/resources')
+        resources.srcDir pvpocketSrc('forge/resources')
+        resources.srcDir pvpocketSrc('client-forge/resources')
+    }
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${project.forge_version}"
+}
+
+// Forge 1.20.1 has no [[mixins]] table in mods.toml; mixin configs are declared on the jar
+// manifest instead. Both configs are listed because the client one filters itself by its `client`
+// array, which mixin only applies on the physical client.
+jar {
+    // The manifest under src/forge/resources exists for the dev run, which puts the directory on
+    // the classpath; the jar task writes its own, so the copied one would be a duplicate entry.
+    exclude 'META-INF/MANIFEST.MF'
+    manifest {
+        attributes 'MixinConfigs': 'pvpocket.mixins.json,pvpocket.client.mixins.json'
+    }
+}

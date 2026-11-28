@@ -1,0 +1,12 @@
+# Default catalog for the 1.20.1 root, auto-loaded from legacy/1.20.1/gradle/libs.versions.toml.
+# Mirrors the modern root's split: plugin coordinates here, per-MC versions in
+# gradle/catalogs/1.20.1.toml (registered as v1_20_1 by settings.gradle).
+
+[versions]
+fabricLoader = "0.16.14"
+fabricLoom = "1.13.6"
+forgeGradle = "6.0.54"
+
+[plugins]
+fabricLoom = { id = "fabric-loom", version.ref = "fabricLoom" }
+forgeGradle = { id = "net.minecraftforge.gradle", version.ref = "forgeGradle" }
