@@ -11,7 +11,9 @@
 Minecraft 模组「口袋决斗」（`pvpocket`）：在 SMP 里开一个与生存完全隔离的决斗口袋，
 自定义配装、多局对抗、打完不留痕迹。目标形态是 **6 个 Minecraft 版本 × 2 个加载器 = 12 格**
 （1.20.1 / 1.21.1 / 1.21.11 / 26.1 / 26.2 / 26.3，每版 fabric + neoforge；1.20.1 用 forge）。
-已建 10 格：1.21.1、1.21.11、26.1、26.2、26.3，各 fabric 与 neoforge 一份；1.20.1 未建。
+已建 12 格：1.21.1、1.21.11、26.1、26.2、26.3 各 fabric 与 neoforge 一份；1.20.1 的
+fabric 与 forge 两格在 `legacy/1.20.1/` 的独立 Gradle 根里，源码是独立的一棵树，
+不复用 `src/`（见 `legacy/README.md`）。
 
 **服务端与客户端必须同版本。** 两端协议是自定义 payload，版本不一致时表现为面板不出现或规则不生效，
 而不是一个明确的报错。
@@ -94,7 +96,7 @@ remap，一个 project 只能应用其中一个。塞进同一个 project 就是
 | 27 | Gradle 守护进程（`org.gradle.java.home`） | Loom 1.19 要求 JVM 25+，且不低于它要配置的 MC 版本 |
 | 25 | 26.x 六格的 toolchain（编译与运行） | NeoForge 26.1 的 ASM 9.9.1 拒绝 level 27 的 class 文件，服务端起不来 |
 | 21 | 1.21.1 / 1.21.11 两版的 toolchain | 那两版就是 21 |
-| 17 | `legacy/1.20.1`（FG6） | ForgeGradle 6 只认 17 |
+| 17 | `legacy/1.20.1` 的 toolchain（FG6） | 1.20.1 的运行时就是 17；构建 JVM 是 21（Loom 1.13 要求） |
 
 路径写在 `gradle.properties` 的 `org.gradle.java.installations.paths`，**不要靠 Gradle 自动探测**：
 这台机器上它找不到 jdk-17。

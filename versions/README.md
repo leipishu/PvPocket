@@ -12,7 +12,7 @@
 
 | MC | Fabric | NeoForge | Forge | JDK | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| 1.20.1 | — | — | `legacy/1.20.1/forge` | 17 | 未建，见 `legacy/README.md` |
+| 1.20.1 | `legacy/1.20.1/versions/1.20.1-fabric` | — | `legacy/1.20.1/versions/1.20.1-forge` | 17 | **已建**，在独立 Gradle 根里；两格起服与客户端进服实测过 |
 | 1.21.1 | `1.21.1-fabric` | `1.21.1-neoforge` | — | 21 | **已建** |
 | 1.21.11 | `1.21.11-fabric` | `1.21.11-neoforge` | — | 21 | **已建，编译通过**；未连服实测 |
 | 26.1 | `26.1-fabric` | `26.1-neoforge` | — | 25 | **已建**，两格都连服实测过 |
@@ -20,6 +20,10 @@
 | 26.3 | `26.3-fabric` | `26.3-neoforge` | — | 25 | **已建**，Fabric 面板实测过；NeoForge 能进服，面板未逐项点过 |
 
 1.20.1 用 Forge 而不是 NeoForge，因为 NeoForge 从 1.20.2 才有。
+
+**1.20.1 的两格不在本根里。** ForgeGradle 6 要 Gradle 8，而本根是 Gradle 9，所以它们住在
+`legacy/1.20.1/` 自己的根里，源码也是独立的 `legacy/1.20.1/src`（不走 `gen.py`、没有 `//?`）。
+命令是 `cd legacy/1.20.1 && ./gradlew :1.20.1-forge:runServer`，产物同样落到仓库根的 `dist/`。
 
 **26.x 的 JDK 是 25，不是 27。** 编译用 27 也能过（`--release 25`），但 NeoForge 26.1 的运行时
 跑不动：它自带的 ASM 9.9.1 在读类层次时拒绝 level 27 的 class 文件，服务端在第一 tick 之前就
