@@ -1,0 +1,166 @@
+package com.leipishu.pvpocket.client.gui;
+
+import com.leipishu.pvpocket.client.compat.PvInput;
+import com.leipishu.pvpocket.rules.RuleDefinition;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvents;
+
+import java.util.function.IntFunction;
+
+/**
+ * Numeric stepper: a minus cap, a readout and a plus cap.
+ *
+ * <p>For small, exact counts that a player thinks about as numbers, such as 7 rounds. A stepper can
+ * only produce values on the grid. Only the two end caps change the value; clicking the middle does
+ * nothing.
+ *
+ * <p>Two constructors: a rule's own bounds and unit, or a raw range with no unit for a client-side
+ * setting.
+ */
+public class PvStepper extends PvValueControl {
+
+    private static final int CAP = 16;
+    /** Room for the readout between the two caps; {@code "15 rounds"} just fits. */
+    private static final int READOUT = 64;
+    private static final int WIDTH = 104;
+
+    private final int min;
+    private final int max;
+    private final int stepSize;
+    private final IntFunction<String> format;
+    /** Which cap the pointer is over: -1 none, 0 minus, 1 plus. */
+    private int hotCap = -1;
+
+    public PvStepper(RuleDefinition def, int value) {
+        this(def.min, def.max, Math.max(1, def.step), def::format, def.clamp(value));
+    }
+
+    /**
+     * A stepper for a plain integer setting that is not a rule.
+     *
+     * <p>Same widget as the rule constructor, with explicit bounds and no unit. For client
+     * preferences such as the history page size, which never travel to the server.
+     */
+    public PvStepper(int min, int max, int step, int value) {
+        this(min, max, step, Integer::toString, value);
+    }
+
+    /**
+     * A stepper whose readout is not the bare number.
+     *
+     * <p>For settings where the step is an index rather than a quantity, such as a scoreboard
+     * rendered at "90%".
+     */
+    public PvStepper(int min, int max, int step, IntFunction<String> format, int value) {
+        this.min = min;
+        this.max = max;
+        this.stepSize = Math.max(1, step);
+        this.format = format;
+        this.value = Math.max(min, Math.min(max, value));
+        this.width = WIDTH;
+        this.height = 20;
+    }
+
+    private int minusX() {
+        return x;
+    }
+
+    private int plusX() {
+        return x + width - CAP;
+    }
+
+    private int capY() {
+        return y + (height - CAP) / 2;
+    }
+
+    private int capAt(double mx, double my) {
+        if (my < capY() || my >= capY() + CAP) {
+            return -1;
+        }
+        if (mx >= minusX() && mx < minusX() + CAP) {
+            return 0;
+        }
+        if (mx >= plusX() && mx < plusX() + CAP) {
+            return 1;
+        }
+        return -1;
+    }
+
+    @Override
+    public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+        if (!visible) {
+            return;
+        }
+        float d = dt(delta);
+        tickHover(d);
+        tickFocus(d);
+
+        Font tr = Minecraft.getInstance().font;
+        hotCap = enabled && contains(mouseX, mouseY) ? capAt(mouseX, mouseY) : -1;
+
+        drawCap(ctx, minusX(), hotCap == 0, false);
+        drawCap(ctx, plusX(), hotCap == 1, true);
+
+        String readout = format.apply(value);
+        int centerX = x + width / 2;
+        int color = !enabled ? PvTheme.TEXT_MUTED
+                : focused ? PvTheme.ACCENT
+                : PvTheme.mix(PvTheme.TEXT, 0xFFFFFFFF, hoverT * 0.5F);
+        // The readout sits between two fixed caps, so a long unit shrinks rather than running
+        // under them.
+        PvDraw.textFitCenter(ctx, tr, readout, centerX, y + (height - 8) / 2 + 1, READOUT, color);
+
+        drawFocusRing(ctx, PvTheme.RADIUS);
+    }
+
+    private void drawCap(GuiGraphics ctx, int capX, boolean hot, boolean plus) {
+        int cy = capY();
+        int bg = !enabled ? PvTheme.SUNKEN
+                : hot ? PvTheme.CARD_ACTIVE
+                : PvTheme.CARD;
+        PvDraw.roundRect(ctx, capX, cy, CAP, CAP, PvTheme.RADIUS, bg);
+        // Glyphs are drawn rather than typed: the panel uses no symbol characters anywhere, so a
+        // font that lacks them degrades to a box rather than to a wrong-looking button.
+        int glyph = enabled ? PvTheme.TEXT : PvTheme.TEXT_MUTED;
+        int mid = cy + CAP / 2;
+        // Filled rects, not a zero-radius roundRect: the rounded path splits the shape into one row
+        // per pixel and a 1px-tall shape falls out of it, so the glyph would simply not appear.
+        ctx.fill(capX + 5, mid, capX + CAP - 5, mid + 1, glyph);
+        if (plus) {
+            ctx.fill(capX + CAP / 2, cy + 5, capX + CAP / 2 + 1, cy + CAP - 5, glyph);
+        }
+    }
+
+    @Override
+    public boolean mouseClicked(double mx, double my, int button) {
+        if (!visible || !enabled || button != PvInput.LEFT || !contains(mx, my)) {
+            return false;
+        }
+        int cap = capAt(mx, my);
+        if (cap < 0) {
+            return true;
+        }
+        Minecraft.getInstance().getSoundManager()
+                .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+        step(cap == 1 ? 1 : -1);
+        return true;
+    }
+
+    @Override
+    public void nudge(int direction) {
+        if (enabled) {
+            step(direction);
+        }
+    }
+
+    private void step(int direction) {
+        int next = Math.max(min, Math.min(max, value + direction * stepSize));
+        if (next != value) {
+            value = next;
+            emit();
+        }
+    }
+}

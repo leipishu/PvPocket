@@ -1,0 +1,47 @@
+package com.leipishu.pvpocket.client.render;
+
+import com.leipishu.pvpocket.client.platform.PvClientPlatform;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import org.joml.Matrix4f;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.MultiBufferSource;
+
+/**
+ * Hands immediate-mode geometry to one world render pass.
+ *
+ * <p>From 26.2 a pass registers a callback with the frame's submit queue instead of drawing into
+ * a buffer that is flushed afterwards, and the geometry is built when the frame is assembled. The
+ * callback receives the resolved {@code PoseStack.Pose}, the same matrix {@code getBuffer()} pairs
+ * with on older versions, so the drawing code is identical.
+ *
+ * <p>The submit queue arrived in 1.21.11, but only 26.2 dropped the buffer source, so both branches
+ * exist: before 26.2 the frame carries the buffer source, from 26.2 the queue is the only way in.
+ */
+public final class PvWorldGeometry {
+
+    private PvWorldGeometry() {
+    }
+
+    /** One batch of vertices. {@code matrix} already carries the pass's own transform. */
+    @FunctionalInterface
+    public interface Batch {
+        void draw(VertexConsumer buffer, Matrix4f matrix);
+    }
+
+    /**
+     * Draws {@code batch} in the pass described by {@code frame}.
+     *
+     * <p>Returns without drawing when the frame carries no sink: the queue is null on loaders whose
+     * render event does not expose one, and a frame without a buffer source cannot be on this
+     * branch at all.
+     */
+    public static void draw(PvClientPlatform.WorldFrame frame, PoseStack poses, RenderType type,
+                            Batch batch) {
+        MultiBufferSource consumers = frame.buffers();
+        if (consumers == null) {
+            return;
+        }
+        batch.draw(consumers.getBuffer(type), poses.last().pose());
+    }
+}

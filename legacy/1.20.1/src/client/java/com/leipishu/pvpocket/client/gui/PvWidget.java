@@ -1,0 +1,176 @@
+package com.leipishu.pvpocket.client.gui;
+
+import net.minecraft.client.gui.GuiGraphics;
+
+/**
+ * Base class for every custom widget.
+ *
+ * <p>Not a {@code ClickableWidget}: this layer owns its own skin, narration hooks and tooltip
+ * style, but keeps the shape of the input contract.
+ *
+ * <p>Coordinates are absolute screen coordinates in GUI space. The scroll pane repositions its
+ * children every frame instead of translating the matrix, so hit-testing and rendering share a
+ * space. {@link #hovered} is the instantaneous hit-test state, {@link #hoverT} its animated shadow.
+ */
+public abstract class PvWidget {
+
+    public int x;
+    public int y;
+    public int width;
+    public int height;
+
+    public boolean visible = true;
+    public boolean enabled = true;
+    public boolean hovered;
+    public boolean focused;
+
+    /** Animated hover, press and focus, all in [0,1]. Advanced by each widget's own render pass. */
+    protected float hoverT;
+    protected float pressT;
+    protected float focusT;
+
+    /** Shown on hover by the screen, drawn last so it is never clipped by a scroll pane. */
+    public String tooltip;
+
+    /**
+     * The full text of a label this widget had to cut, or null.
+     *
+     * <p>The last resort for text too long for its frame: shrinking stops at the legibility floor
+     * and wrapping at the row height, so the remainder is shown as a tooltip.
+     */
+    private String overflow;
+
+    /**
+     * Records whether a label was cut this pass, keeping the string to show if it was.
+     *
+     * <p>Called from {@code render} with the result of {@link PvDraw#willCut}, so a resize that
+     * makes the label fit again also clears the tooltip.</p>
+     */
+    protected void overflowTip(String full, boolean cut) {
+        this.overflow = cut ? full : null;
+    }
+
+    /** The overflow text, for widgets that answer {@link #tooltipAt} themselves. */
+    protected String overflow() {
+        return overflow;
+    }
+
+    public boolean contains(double mx, double my) {
+        return mx >= x && mx < x + width && my >= y && my < y + height;
+    }
+
+    /**
+     * Called by a container after it assigns {@link #width}, before it totals up the heights.
+     *
+     * <p>Some rows need their width before they can report a height: a rule row keeps label and
+     * control on one line when both fit and stacks them when they do not.
+     */
+    public void onWidth(int width) {
+    }
+
+    public boolean focusable() {
+        return visible && enabled;
+    }
+
+    public void updateHover(int mouseX, int mouseY) {
+        hovered = visible && contains(mouseX, mouseY);
+    }
+
+    /** Frame step in seconds, for widgets that drive their own tweens. */
+    protected float dt(float delta) {
+        return PvAnim.dt(delta);
+    }
+
+    /** Advances the hover tween. Every interactive widget calls this first in its render pass. */
+    protected void tickHover(float d) {
+        hoverT = PvAnim.damp(hoverT, hovered && enabled ? 1F : 0F, d, 0.09F);
+    }
+
+    protected void tickFocus(float d) {
+        focusT = PvAnim.damp(focusT, focused && enabled ? 1F : 0F, d, 0.08F);
+    }
+
+    /** Draws the accent ring when focus is (partly) on this widget. */
+    protected void drawFocusRing(GuiGraphics ctx, int radius) {
+        if (focusT <= 0.02F) {
+            return;
+        }
+        PvDraw.ring(ctx, x - 2, y - 2, width + 4, height + 4, radius + 2, 1,
+                PvTheme.alpha(PvTheme.ACCENT, focusT * 0.85F));
+    }
+
+    public abstract void render(GuiGraphics ctx, int mouseX, int mouseY, float delta);
+
+    public boolean mouseClicked(double mx, double my, int button) {
+        return false;
+    }
+
+    public boolean mouseReleased(double mx, double my, int button) {
+        return false;
+    }
+
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        return false;
+    }
+
+    public boolean mouseScrolled(double mx, double my, double amount) {
+        return false;
+    }
+
+    /** Returns true when the widget consumed the key, which stops the screen's own handling. */
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        return false;
+    }
+
+    /**
+     * One typed character. Only text fields care; everything else declines.
+     *
+     * <p>Separate from {@link #keyPressed} because vanilla delivers them on separate paths:
+     * Backspace is a key and "a" is a character.
+     */
+    public boolean charTyped(char chr, int modifiers) {
+        return false;
+    }
+
+    /**
+     * The tooltip that should be shown for this position, or null.
+     *
+     * <p>Asked of the tree rather than tracked as "the hovered widget", so containers forward the
+     * question to their children.
+     *
+     * <p>A cut label outranks a standing hint.
+     */
+    public String tooltipAt(int mouseX, int mouseY) {
+        if (!visible || !contains(mouseX, mouseY)) {
+            return null;
+        }
+        return overflow != null ? overflow : tooltip;
+    }
+
+    /** Keyboard activation (Enter / Space). No-op for widgets that cannot be activated. */
+    public void activate() {
+    }
+
+    /**
+     * Called when the screen takes this widget off the modal layer, whichever way it left.
+     *
+     * <p>Esc is handled by {@link PvScreen} itself, so a dialog that only cleaned up in its close
+     * button would leak whatever it registered. Widgets that register nothing can leave this empty.
+     */
+    public void dismissed() {
+    }
+
+    /** Keyboard value change (Left / Right). No-op for widgets without a value. */
+    public void nudge(int direction) {
+    }
+
+    /**
+     * Children for the layout audit to descend into.
+     *
+     * <p>Containers override this; a leaf returns nothing. It lets {@link PvAudit} see the whole
+     * tree without knowing which classes are containers.
+     */
+    public java.util.List<PvWidget> childrenForAudit() {
+        return java.util.List.of();
+    }
+}
