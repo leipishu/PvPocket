@@ -1,0 +1,40 @@
+name: 维护任务
+description: 移植、检查脚本、文档、构建这类不改变玩法的改动
+type: Task
+body:
+  - type: markdown
+    attributes:
+      value: |
+        玩法之外的事情放这里：加一格、补一个检查、改文档、动构建。
+  - type: textarea
+    id: what
+    attributes:
+      label: 要做什么
+      description: 一句话说清目标。多件事请拆成多条 issue。
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: 怎么算完成
+      description: |
+        写成能勾选的判据，例如「12 格 buildAll 通过」「check-run-configs 退出 0」
+        「两格起服且六张图 stamped」。
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: 落在哪一层
+      options:
+        - src/（十格共用，需要重新生成）
+        - legacy/1.20.1/src（只影响 1.20.1 两格）
+        - scripts/
+        - docs/
+        - 构建或 CI
+        - 不确定
+    validations:
+      required: true

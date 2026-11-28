@@ -1,0 +1,86 @@
+name: Bug 报告
+description: 某个格子行为不对、崩溃或起不来
+type: Bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先搜一下已有 issue。
+
+        这个项目有 12 个格子（6 个版本 × 2 个加载器）。同一个现象在不同格子上常常是不同原因，
+        所以下面三项请填准确 —— 尤其是版本和加载器。
+  - type: dropdown
+    id: version
+    attributes:
+      label: 哪个 Minecraft 版本
+      options:
+        - 1.20.1
+        - 1.21.1
+        - 1.21.11
+        - 26.1
+        - 26.2
+        - 26.3
+        - 不确定
+    validations:
+      required: true
+  - type: dropdown
+    id: loader
+    attributes:
+      label: 哪个加载器
+      options:
+        - fabric
+        - forge
+        - neoforge
+        - 两个都一样
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: 什么时候发生的
+      options:
+        - 起服 / 启动客户端
+        - 进服
+        - 打开面板
+        - 对局中
+        - 结算或退出
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: 现象
+      description: 实际发生了什么、期望发生什么。有报错原文就贴原文，不要转述。
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤
+      description: 从哪一步开始能稳定重现。只在特定地图、特定配装或特定规则下出现的话写清楚。
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志
+      description: |
+        服务端：`runs/<cell>/server/logs/latest.log`
+        客户端：`versions/<cell>/build/devlogs/client1.out`
+        粘贴相关片段即可，不必整份。
+      render: shell
+    validations:
+      required: false
+  - type: input
+    id: env
+    attributes:
+      label: 运行方式
+      description: dev run 还是发行 jar；操作系统。
+      placeholder: Windows 11 / dev run / JDK 17
+    validations:
+      required: false
