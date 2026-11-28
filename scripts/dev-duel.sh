@@ -6,6 +6,8 @@ set -uo pipefail
 # PVP_CLIENTS raises the client count, PVP_READY_TIMEOUT widens the wait for world generation.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CELL="${1:-${CELL:-1.21.1-neoforge}}"
+. "$ROOT/scripts/lib/cell.sh"
+GRADLE_ROOT="$(pvpocket_gradle_root "$CELL")"
 COUNT="${PVP_CLIENTS:-2}"
 ADDR="${PVP_ADDR:-localhost:25565}"
 PORT="${ADDR##*:}"
@@ -17,7 +19,7 @@ if ! [ "$COUNT" -ge 1 ] 2>/dev/null || [ "$COUNT" -gt 4 ]; then
     exit 1
 fi
 
-LOGS="$ROOT/versions/$CELL/build/devlogs"
+LOGS="$GRADLE_ROOT/versions/$CELL/build/devlogs"
 SERVER_LOG="$LOGS/server.out"
 FIFO="$LOGS/server.stdin"
 
@@ -95,7 +97,7 @@ if port_open; then
 else
     # Compile once first: two Gradle processes starting together contend on the build lock.
     echo "[duel] 编译 $CELL ..."
-    if ! ./gradlew ":$CELL:classes" --console=plain -q; then
+    if ! pvpocket_gradlew "$GRADLE_ROOT" ":$CELL:classes" --console=plain -q; then
         echo "[duel] 编译失败，服务端不会启动"
         exit 1
     fi
@@ -137,7 +139,7 @@ else
     fi
     # Truncate first: a leftover `Done (` from an earlier run would look like a ready server.
     : > "$SERVER_LOG"
-    ./gradlew ":$CELL:runServer" --console=plain < "$FIFO" > "$SERVER_LOG" 2>&1 &
+    pvpocket_gradlew "$GRADLE_ROOT" ":$CELL:runServer" --console=plain < "$FIFO" > "$SERVER_LOG" 2>&1 &
     SERVER_PID=$!
 
     # Wait for `Done (` rather than the port: the port binds early and a quickPlay client kicked

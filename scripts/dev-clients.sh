@@ -6,7 +6,9 @@ set -uo pipefail
 # PVP_CLIENTS raises the client count, PVP_ADDR selects host:port (default localhost:25565).
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CELL="${1:-${CELL:-1.21.1-fabric}}"
-LOGS="$ROOT/versions/$CELL/build/devlogs"
+. "$ROOT/scripts/lib/cell.sh"
+GRADLE_ROOT="$(pvpocket_gradle_root "$CELL")"
+LOGS="$GRADLE_ROOT/versions/$CELL/build/devlogs"
 ADDR="${PVP_ADDR:-localhost:25565}"
 PORT="${ADDR##*:}"
 COUNT="${PVP_CLIENTS:-2}"
@@ -20,7 +22,8 @@ port_open() {
 
 if ! port_open; then
     echo "[dev] 端口 $PORT 没有在监听。请先在另一个终端启动服务端："
-    echo "        ./gradlew :$CELL:runServer"
+    # The 1.20.1 cells live under legacy/, so the hint has to name that wrapper.
+    echo "        cd $GRADLE_ROOT && ./gradlew :$CELL:runServer"
     exit 1
 fi
 echo "[dev] 服务端在 $ADDR 已就绪"
@@ -32,7 +35,7 @@ PIDS=()
 for i in $(seq 1 "$COUNT"); do
     if [ "$i" -eq 1 ]; then TASK="runClient"; else TASK="runClient${i}"; fi
     echo "[dev] 启动 Dev${i} (runs/$CELL/client${i}) ..."
-    ./gradlew ":$CELL:$TASK" --console=plain -PquickJoin="$ADDR" > "$LOGS/client${i}.out" 2>&1 &
+    pvpocket_gradlew "$GRADLE_ROOT" ":$CELL:$TASK" --console=plain -PquickJoin="$ADDR" > "$LOGS/client${i}.out" 2>&1 &
     PIDS+=($!)
     if [ "$i" -lt "$COUNT" ]; then
         sleep "$STAGGER"
