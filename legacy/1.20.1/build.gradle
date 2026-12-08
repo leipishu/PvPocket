@@ -1,0 +1,31 @@
+// Root of the 1.20.1 build. Holds no loader plugin: ForgeGradle and Loom each have to own a whole
+// project, and they live in versions/<cell> (see settings.gradle).
+//
+// Paths here reach out of this root on purpose. Source, runs, dist and the licence files all stay
+// at the repository root, so the two Gradle roots share one checkout layout even though they share
+// no build logic.
+
+allprojects {
+    repositories {
+        mavenCentral()
+    }
+}
+
+// The redistributable jars land in the same dist/ as the ten modern cells: one output directory
+// for the whole repository, so "where is the jar" has a single answer.
+tasks.register('buildAll') {
+    group = 'build'
+    description = 'Builds both 1.20.1 cells and collects the jars into the repository-root dist/.'
+    dependsOn subprojects.collect { "${it.path}:build" }
+    doLast {
+        def dist = file('../../dist')
+        println "产物（dist/）："
+        subprojects.sort { it.name }.each { cell ->
+            def dir = new File(dist, cell.name)
+            def jars = dir.isDirectory() ? (dir.listFiles() ?: new File[0]) : new File[0]
+            jars.findAll { it.name.endsWith('.jar') }.sort { it.name }.each {
+                println "  ${cell.name}/${it.name}"
+            }
+        }
+    }
+}

@@ -10,3 +10,7 @@ gradlew.bat text eol=crlf
 # cmd.exe parses a .cmd with the OEM codepage and is only reliable with CRLF; an LF
 # checkout breaks `for` blocks in a way that reads as "the script is broken".
 *.cmd text eol=crlf
+
+# A jar manifest is specified with CRLF, and `text eol=crlf` still stores LF in the index. This one
+# carries the mixin config list, so it is kept byte for byte.
+legacy/1.20.1/src/forge/resources/META-INF/MANIFEST.MF -text

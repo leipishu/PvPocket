@@ -26,7 +26,10 @@ import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUN_DIR = os.path.join(ROOT, ".run")
-SETTINGS = os.path.join(ROOT, "settings.gradle")
+# Two Gradle roots: the main one, and the one that builds the 1.20.1 cells. A cell is a cell
+# wherever its root lives, so the matrix is checked across both.
+SETTINGS = (os.path.join(ROOT, "settings.gradle"),
+            os.path.join(ROOT, "legacy", "1.20.1", "settings.gradle"))
 INTERPRETER = "C:" + chr(92) + "Program Files" + chr(92) + "Git" + chr(92) + "bin" + chr(92) + "bash.exe"
 
 # Four client tasks plus the server, one entry each, named "<cell> - <Task>".
@@ -36,11 +39,17 @@ SCRIPTS = (("dev-duel.sh", "联调"), ("check-ui.sh", "界面 遮挡审计"))
 
 
 def read_cells():
-    """Cell names, in the order settings.gradle registers them."""
-    with open(SETTINGS, encoding="utf-8") as handle:
-        text = handle.read()
-    block = text[text.index("def cells = ["):]
-    return re.findall(r"'([0-9.]+-(?:fabric|neoforge))'", block[:block.index("]")])
+    """Cell names, in the order the settings files register them.
+
+    1.20.1 is the only version whose second loader is Forge, so `forge` is a cell suffix too.
+    """
+    cells = []
+    for path in SETTINGS:
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        block = text[text.index("def cells = ["):]
+        cells += re.findall(r"'([0-9.]+-(?:fabric|neoforge|forge))'", block[:block.index("]")])
+    return cells
 
 
 def load():
@@ -58,6 +67,8 @@ def load():
             "env": {e.get("name"): e.get("value") for e in node.findall("envs/env")},
             "tasks": [o.get("value") for o in node.iter("option")
                       if (o.get("value") or "").startswith(":")],
+            "project": next((o.get("value") for o in node.iter("option")
+                             if o.get("name") == "externalProjectPath"), ""),
         })
     return entries
 
@@ -108,6 +119,18 @@ def main():
         if entry["options"].get("EXECUTE_IN_TERMINAL") != "false":
             problems.append(f"{entry['file']}: EXECUTE_IN_TERMINAL 不是 false，命令会进终端而不是运行进程")
 
+    # 2b. A Gradle entry names the root that builds its cell. The 1.20.1 cells live in the second
+    # root, and an entry pointing at the wrong one fails only when someone runs it.
+    for entry in gradle:
+        for task in entry["tasks"]:
+            cell = task.strip(":").rsplit(":", 1)[0]
+            if not cell:
+                continue
+            want = "$PROJECT_DIR$/legacy/1.20.1" if cell.startswith("1.20.1-") else "$PROJECT_DIR$"
+            if entry["project"] != want:
+                problems.append(f"{entry['file']}: externalProjectPath 是 "
+                                f"{entry['project']!r}，应为 {want!r}")
+
     # 3. Single runs: five Gradle entries per cell, each naming that cell's task.
     have_tasks = {task for entry in gradle for task in entry["tasks"]}
     for cell in cells:
@@ -133,11 +156,13 @@ def main():
     versions = sorted({cell.rsplit("-", 1)[0] for cell in cells},
                       key=lambda v: [int(part) for part in v.split(".")])
     for version in versions:
+        # The second cell is NeoForge everywhere except 1.20.1, which names it FORGE_CELL.
         pairs = [e for e in shells
                  if e["env"].get("FABRIC_CELL", "").startswith(version + "-")
-                 and e["env"].get("NEOFORGE_CELL", "").startswith(version + "-")]
+                 and (e["env"].get("NEOFORGE_CELL", "").startswith(version + "-")
+                      or e["env"].get("FORGE_CELL", "").startswith(version + "-"))]
         if not pairs:
-            problems.append(f"缺少自检配置：{version}（需要 FABRIC_CELL 与 NEOFORGE_CELL 各一）")
+            problems.append(f"缺少自检配置：{version}（需要 FABRIC_CELL 与第二个加载器各一）")
 
     # Report.
     print(f"cell {len(cells)} 个，配置 {len(entries)} 份（Gradle {len(gradle)} / Shell {len(shells)}）")
